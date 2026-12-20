@@ -199,7 +199,8 @@ function shot(play) {
     const t = $("hero-text").getBoundingClientRect(), c = $("hero-cta").getBoundingClientRect();
     const r = narrow.matches ? { x: 0, y: t.bottom + 4, w: vw, h: c.top - t.bottom - 10 }
                              : { x: t.right + 10, y: 16, w: vw - t.right - 26, h: vh - 32 };
-    return { r, w: 92, h: narrow.matches ? 200 : 232, at: new THREE.Vector3(0, narrow.matches ? 30 : 41, 0) };
+    /* Keep the whip clear of the mobile heading. On wide screens frame the case. */
+    return { r, w: 92, h: narrow.matches ? 310 : 178, at: new THREE.Vector3(0, narrow.matches ? 87 : 18, 0) };
   }
   let r = { x: 0, y: 58, w: vw, h: vh - 58 - 58 };
   if (coarse.matches) {

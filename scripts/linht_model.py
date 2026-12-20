@@ -15,13 +15,13 @@ import sys
 
 import bmesh
 import bpy
-from mathutils import Matrix, Vector
+from mathutils import Matrix
 
-W, H, D = 60.0, 136.0, 34.0  # the body
-Z0, Z1 = -70.0, 66.0  # its bottom and top
+W, H, D = 60.0, 122.0, 28.0  # the body
+Z0, Z1 = -H / 2, H / 2  # its bottom and top
 FRONT = -D / 2
 LCD_W, LCD_H = 36.0, 28.8  # 160 x 128 pixels
-LCD_Z = 31.6
+LCD_Z = 26.4
 
 args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 out = args[0] if args else "linht.glb"
@@ -49,12 +49,12 @@ def material(name, rgb, rough, metal=0.0, glow=0.0, two_sided=False):
     return m
 
 
-M_BODY = material("body", (0.016, 0.016, 0.018), 0.60)
-M_FRAME = material("frame", (0.016, 0.016, 0.018), 0.48)
+M_BODY = material("body", (0.030, 0.032, 0.036), 0.62)
+M_FRAME = material("frame", (0.022, 0.024, 0.028), 0.53)
 M_KEY = material("key", (0.012, 0.012, 0.014), 0.42)
 M_RUBBER = material("rubber", (0.010, 0.010, 0.011), 0.78)
 M_GLASS = material("glass", (0.004, 0.004, 0.006), 0.16)
-M_GROOVE = material("groove", (0.004, 0.004, 0.004), 0.9)
+M_GROOVE = material("groove", (0.001, 0.001, 0.001), 0.9)
 M_METAL = material("metal", (0.55, 0.56, 0.58), 0.32, metal=1.0)
 M_WHITE = material("legend_white", (0.92, 0.94, 0.96), 0.5, glow=0.55, two_sided=True)
 M_BLUE = material("legend_blue", (0.05, 0.42, 1.0), 0.5, glow=0.9, two_sided=True)
@@ -79,7 +79,7 @@ def finish(name, bm, mat, loc=(0, 0, 0), smooth=True):
     col.objects.link(o)
     if smooth:  # flat faces stay flat, only the rounded edges are smooth
         wn = o.modifiers.new("normals", "WEIGHTED_NORMAL")
-        wn.keep_sharp = False
+        wn.keep_sharp = True
         wn.weight = 100
     return o
 
@@ -101,13 +101,16 @@ def outline(w, h, r, n=8):
         for i in range(n + 1):
             a = math.radians(a0 + 90 * i / n)
             pts.append((cx + r * math.cos(a), cz + r * math.sin(a)))
-    return pts
+    # Adjacent quarters share endpoints on circular and pill shapes.
+    return [p for i, p in enumerate(pts) if math.dist(p, pts[i - 1]) > 1e-6]
 
 
-def slab(name, w, h, r, depth, loc, mat, edge=0.5, n=8):
+def slab(name, w, h, r, depth, loc, mat, edge=0.5, n=5, contour=None):
     """that outline, standing out of the front by depth. loc is its middle on the surface"""
     bm = bmesh.new()
     pts = outline(w, h, r, n)
+    if contour:
+        pts = [contour(x, z) for x, z in pts]
     back = [bm.verts.new((x, 0, z)) for x, z in pts]
     front = [bm.verts.new((x, -depth, z)) for x, z in pts]
     bm.faces.new(front)
@@ -139,6 +142,11 @@ def cylinder(name, r0, r1, depth, loc, mat, seg=48, bevel=0.0, axis="Z", knurl=0
     if bevel > 0:
         top = [e for e in bm.edges if all(abs(v.co.z - depth) < 1e-6 for v in e.verts)]
         bmesh.ops.bevel(bm, geom=top, offset=bevel, segments=3, profile=0.5, affect="EDGES")
+    # Separate the end caps so their normals do not shade the shaft.
+    for face in bm.faces:
+        if len(face.verts) == seg:
+            for edge in face.edges:
+                edge.smooth = False
     if axis == "X":
         bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(90), 3, "Y"))
     return finish(name, bm, mat, loc, smooth=not knurl)
@@ -146,7 +154,7 @@ def cylinder(name, r0, r1, depth, loc, mat, seg=48, bevel=0.0, axis="Z", knurl=0
 
 def child(o, parent):
     o.parent = parent
-    o.matrix_parent_inverse = Matrix.Translation(-Vector(parent.location))
+    o.matrix_parent_inverse = parent.matrix_basis.inverted()
     return o
 
 
@@ -182,18 +190,29 @@ def mark(name, w, h, x, y, z, mat, parent):
 
 # ---- the body ----------------------------------------------------------------
 
-box("body", (W, D, H), (0, 0, (Z0 + Z1) / 2), 6.5, M_BODY, seg=6)
-box("battery", (54, 7, 104), (0, D / 2 + 1.5, -8), 3.0, M_FRAME)
-box("clip", (20, 3.2, 74), (0, D / 2 + 6.2, 12), 1.4, M_KEY)
-box("clip_hinge", (24, 6, 12), (0, D / 2 + 4.6, 46), 2.2, M_KEY)
+# C62 proportions from the front and left product views. The battery forms
+# the rear third of the case, with a dark parting line under its shoulders.
+box("body", (W, D, H), (0, 0, 0), 6.4, M_BODY, seg=8)
+box("battery_seal", (58, 12, 107), (0, 10, -6), 5, M_GROOVE)
+box("battery", (57, 14, 106), (0, 11, -6), 5.8, M_FRAME)
+box("battery_panel", (46, 3, 87), (0, 17, -8), 1.4, M_BODY)
+box("clip_hinge", (21, 9, 12), (0, 19, 40), 2, M_KEY)
+cylinder("pivot", 1.7, 1.7, 22, (-11, 20, 40), M_METAL, axis="X")
+box("clip", (18, 3.6, 76), (0, 24, 11), 1.7, M_KEY).rotation_euler.x = -0.085
+box("clip_foot", (17, 4, 5), (0, 20, -25), 1.6, M_KEY)
+for x in (-16, 0, 16):
+    box("contact", (5, 1, 6), (x, 18, -55), 0.4, M_METAL)
 
-# the front: a plate with the name, the display, the keys
-slab("plate", 32, 8.5, 2.4, 0.7, (0, FRONT, 57.5), M_GLASS, edge=0.35)
-text("name", "LinHT", 4.2, 0, FRONT - 0.74, 57.4, M_WHITE, bold=0.02)
-slab("bezel", 52, 43, 5.5, 1.3, (0, FRONT, 31), M_FRAME, edge=0.9)
-slab("glass", 47.5, 38.5, 3.6, 1.75, (0, FRONT, 31), M_GLASS, edge=0.3)
+# Continuous inset fascia, with a raised lip around the display.
+slab("surround", 53, 105, 5, 1.5, (0, FRONT + 1, -4.5), M_FRAME, 0.45)
+slab("seal", 50.8, 102.8, 4, 0.3, (0, FRONT - 0.48, -4.5), M_GROOVE, 0.12)
+slab("face", 49.8, 101.8, 3.6, 0.5, (0, FRONT - 0.6, -4.5), M_BODY, 0.32)
+slab("plate", 30, 7.3, 1.2, 0.6, (0, FRONT, 52.3), M_KEY, 0.28)
+text("name", "LinHT", 5.3, 0, FRONT - 0.65, 52.3, M_WHITE, bold=0.08)
+slab("bezel", 45.4, 37, 2.6, 1, (0, FRONT - 1, LCD_Z), M_FRAME, 0.64)
+slab("glass", 42.8, 34.5, 1.5, 0.4, (0, FRONT - 1.95, LCD_Z), M_GLASS, 0.25)
 
-lcd_y = FRONT - 1.78
+lcd_y = FRONT - 2.39
 me = bpy.data.meshes.new("LCD")
 me.from_pydata([(-LCD_W / 2, lcd_y, LCD_Z - LCD_H / 2), (LCD_W / 2, lcd_y, LCD_Z - LCD_H / 2),
                 (LCD_W / 2, lcd_y, LCD_Z + LCD_H / 2), (-LCD_W / 2, lcd_y, LCD_Z + LCD_H / 2)], [], [(0, 1, 2, 3)])
@@ -203,52 +222,105 @@ for loop, st in zip(me.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
 me.materials.append(M_LCD)
 col.objects.link(bpy.data.objects.new("LCD", me))
 
-KEY_Y = FRONT
-k = slab("key_ent", 15.5, 8, 2.6, 1.5, (-20.5, KEY_Y, 1.8), M_KEY)
-mark("key_ent.bar", 8.5, 1.5, -20.5, KEY_Y - 1.5, 1.8, M_GREEN, k)
-k = slab("key_esc", 15.5, 8, 2.6, 1.5, (20.5, KEY_Y, 1.8), M_KEY)
-mark("key_esc.bar1", 3.6, 1.5, 18.2, KEY_Y - 1.5, 1.8, M_RED, k)
-mark("key_esc.bar2", 3.6, 1.5, 22.8, KEY_Y - 1.5, 1.8, M_RED, k)
-k = slab("key_left", 15.5, 8.5, 2.6, 1.5, (-20.5, KEY_Y, -9.2), M_KEY)
-text("key_left.legend", "P1", 4.6, -20.5, KEY_Y - 1.52, -9.2, M_WHITE, k, bold=0.06)
-k = slab("key_right", 15.5, 8.5, 2.6, 1.5, (20.5, KEY_Y, -9.2), M_KEY)
-text("key_right.legend", "P2", 4.6, 20.5, KEY_Y - 1.52, -9.2, M_WHITE, k, bold=0.06)
-k = slab("key_dpad", 23, 23, 11.5, 1.7, (0, KEY_Y, -3.7), M_KEY, edge=0.8, n=14)
-mark("key_dpad.up", 5.2, 1.3, 0, KEY_Y - 1.7, 3.6, M_WHITE, k)
-mark("key_dpad.down", 5.2, 1.3, 0, KEY_Y - 1.7, -11.0, M_WHITE, k)
+KEY_Y = FRONT - 1.1
+PAD_Z = -2.4
+
+
+def button(name, x, z, w, h, radius, contour=None):
+    """The socket stays fixed while the cap and its printing travel."""
+    slab("socket_" + name, w + 0.96, h + 0.96, radius + 0.48, 0.22,
+         (x, KEY_Y, z), M_GROOVE, 0.12, contour=contour)
+    return slab("key_" + name, w, h, radius, 1.55,
+                (x, KEY_Y, z), M_KEY, 0.64, contour=contour)
+
+
+ink = KEY_Y - 1.59
+for side, names in ((-1, ("ent", "left")), (1, ("esc", "right"))):
+    x = side * 15.3
+    for row, name in enumerate(names):
+        z = PAD_Z + (4.4 if row == 0 else -4.4)
+
+        # The four function keys follow the rocker on their inboard edges.
+        def curve(u, v):
+            if side * u < 0:
+                u += side * (1.45 - 0.30 * abs(z + v - PAD_Z))
+            return u, v
+
+        k = button(name, x, z, 12.7, 6.7, 1.0, curve)
+        if row:
+            text("label", "P1" if side < 0 else "P2", 4.3, x, ink, z, M_WHITE, k, bold=0.06)
+        elif side < 0:
+            mark("enter", 7.6, 0.94, x, ink, z, M_GREEN, k)
+        else:
+            for dx in (-2, 2):
+                mark("escape", 3.3, 0.94, x + dx, ink, z, M_RED, k)
+
+slab("rocker_seal", 18.4, 18.4, 9.2, 0.32, (0, KEY_Y, PAD_Z), M_GROOVE, 0.15, n=12)
+k = slab("key_dpad", 16.8, 16.8, 8.4, 1.95, (0, KEY_Y, PAD_Z), M_KEY, 1, n=14)
+for sign in (-1, 1):
+    mark("rocker_mark", 4.3, 0.85, 0, KEY_Y - 1.97, PAD_Z + sign * 6.3, M_WHITE, k)
+slab("mic", 1.4, 1.4, 0.7, 0.1, (17, KEY_Y, -12.6), M_GROOVE, 0)
+text("mic_label", "MIC", 2.2, 20.6, KEY_Y - 0.05, -12.6, M_GROOVE, bold=0.025)
 
 ROWS = (("1", ".,?"), ("2", "ABC"), ("3", "DEF")), (("4", "GHI"), ("5", "JKL"), ("6", "MNO")), \
        (("7", "PQRS"), ("8", "TUV"), ("9", "WXYZ")), (("*", ""), ("0", "_"), ("#", "FM"))
 NAMES = {"*": "star", "#": "hash"}
 for r, row in enumerate(ROWS):
-    z = -24.0 - 11.0 * r
+    z = -17.5 - 9.9 * r
     for c, (big, small) in enumerate(row):
-        x = -18.6 + 18.6 * c
-        k = slab("key_" + NAMES.get(big, big), 15.6, 7.6, 2.4, 1.4, (x, KEY_Y, z), M_KEY)
-        dx = -3.6 if small else 0
-        text(k.name + ".big", big, 5.6 if big != "*" else 7.5, x + dx, KEY_Y - 1.42, z - (1.2 if big == "*" else 0), M_WHITE, k, bold=0.07)
+        x = -15.35 + 15.35 * c
+        k = button(NAMES.get(big, big), x, z, 12.1, 5.7, 1.1)
+        dx = -2.95 if small else 0
+        text(k.name + ".big", big, 4.5 if big != "*" else 7.5, x + dx, ink, z - (1.2 if big == "*" else 0), M_WHITE, k, bold=0.07)
         if small:
-            text(k.name + ".small", small, 2.7, x + 3.2, KEY_Y - 1.42, z - 0.2, M_BLUE, k, bold=0.03)
+            text(k.name + ".small", small, 2.3, x + 2.1, ink, z - 0.2, M_BLUE, k, bold=0.03)
     if r < 3:  # the slots of the speaker between the rows
-        slab("slot%d" % r, 30, 1.1, 0.55, 0.1, (-4 + 4 * r, FRONT, z - 5.5), M_GROOVE, edge=0, n=4)
+        slab("slot%d" % r, 28 if r < 2 else 21, 1.25, 0.625, 0.1, (0, KEY_Y, z - 4.95), M_GROOVE, edge=0, n=4)
 
-# the sides: PTT and the button below it on the left, the jack and USB-C on the right
-k = box("key_ptt", (3.2, 12.5, 31), (-W / 2 - 0.5, -1, 33), 1.2, M_RUBBER)
-for i in range(5):
-    child(box("key_ptt.rib%d" % i, (0.9, 10, 1.3), (-W / 2 - 2.1, -1, 23 + 5 * i), 0.3, M_RUBBER, seg=2), k)
-box("key_side", (3.0, 11, 11), (-W / 2 - 0.4, -1, 9), 1.2, M_RUBBER)
-box("flap", (2.4, 14, 24), (W / 2 + 0.2, -1, 34), 1.0, M_RUBBER)
-box("usb", (1.2, 9.4, 3.6), (W / 2 - 0.1, -1, -14), 1.5, M_METAL, seg=3)
-box("usb_hole", (1.3, 7.8, 2.0), (W / 2 + 0.05, -1, -14), 0.9, M_GROOVE, seg=3)
+# Side panels use the same rounded profiles, facing out along X.
+def panel(name, side, offset, z, w, h, r, depth, mat, y=-1):
+    o = slab(name, w, h, r, depth, (side * (W / 2 + offset), y, z), mat, min(0.45, depth * 0.6))
+    o.data.transform(Matrix.Rotation(side * math.pi / 2, 4, "Z"))
+    return o
 
-# the top: antenna, knob, the lens of the lamp, the status LED
-cylinder("antenna_base", 8.2, 7.6, 7, (-17, 2, Z1 - 0.5), M_KEY, bevel=0.8)
-cylinder("antenna", 6.2, 4.3, 82, (-17, 2, Z1 + 6), M_RUBBER, bevel=2.2)
-cylinder("knob_base", 9.2, 9.2, 2.2, (17, 2, Z1 - 0.5), M_FRAME, bevel=0.5)
-cylinder("knob", 8.4, 8.0, 12.5, (17, 2, Z1 + 1.5), M_KEY, seg=44, knurl=0.045)
-cylinder("knob_cap", 7.4, 7.0, 0.8, (17, 2, Z1 + 14.0), M_FRAME, bevel=0.5)
-cylinder("lamp", 3.0, 3.0, 0.8, (0, 3, Z1 - 0.1), M_LENS, bevel=0.5)
-slab("led", 7, 2.6, 1.3, 0.35, (6, FRONT, 63.2), M_LENS, edge=0.25, n=5)
+
+panel("control_well", -1, -0.5, 16, 18, 64, 4, 1, M_GROOVE)
+panel("control_trim", -1, 0.45, 16, 16.8, 62.6, 3.6, 0.6, M_FRAME)
+for name, z, h in (("ptt", 26, 32), ("side", -5, 15)):
+    panel("seat", -1, 1, z, 14.6, h + 2, 4, 0.5, M_GROOVE)
+    k = panel("key_" + name, -1, 1.4, z, 13.2, h, 3.5, 1.8, M_RUBBER)
+    child(panel("trim", -1, 3.15, z, 11.6, h - 1.6, 3, 0.4,
+                M_LENS if name == "ptt" else M_GROOVE), k)
+    child(panel("pad", -1, 3.5, z, 10, h - 3.2, 2.3, 0.45, M_KEY), k)
+    if name == "ptt":
+        child(panel("stripe", -1, 3.92, z, 3, 21, 1.5, 0.35, M_LENS), k)
+
+panel("jack_seal", 1, -0.5, 20, 17, 58, 4, 1, M_GROOVE)
+panel("flap", 1, 0.4, 20, 15.6, 56.6, 3.5, 1.5, M_RUBBER)
+for z in (-4, 43):
+    panel("tab", 1, 1.8, z, 9, 1.4, 0.7, 0.6, M_FRAME)
+panel("usb", 1, -0.2, -15, 9.4, 3.6, 1.8, 0.5, M_METAL)
+panel("usb_hole", 1, 0.3, -15, 8, 2.4, 1.2, 0.1, M_GROOVE)
+for side in (-1, 1):
+    panel("grip", side, -0.25, -35, 12, 27, 2, 0.45, M_RUBBER)
+    for i in range(12):
+        panel("tread", side, 0.18, -46 + i * 2, 10, 0.95, 0.47, 0.42, M_FRAME)
+
+# Antenna strain relief, tapered whip and tip.
+for z, height, bottom, top in (
+        (-1, 2, 8.6, 8.6), (0.9, 8, 8, 7.9), (8.8, 8, 6, 6),
+        (16.7, 21, 5.7, 5.7), (37.6, 15, 5.7, 3.6), (52.5, 14, 3.6, 3.5),
+        (66.4, 94, 3, 2.9), (160.3, 14, 3.35, 3)):
+    cylinder("antenna", bottom, top, height, (-17, 1, Z1 + z), M_RUBBER, bevel=0.36)
+
+cylinder("knob_base", 8.7, 8, 2.6, (18, 1, Z1 - 0.8), M_FRAME, bevel=0.5)
+cylinder("knob", 9.3, 9.1, 8.6, (18, 1, Z1 + 1.6), M_KEY, seg=88, knurl=0.044)
+cylinder("knob_cap", 8.7, 8.2, 0.9, (18, 1, Z1 + 10.1), M_FRAME, bevel=0.45)
+box("index", (1.3, 5.2, 0.7), (18, -4.6, Z1 + 11), 0.3, M_LENS)
+for x in (-4.6, 4.6):
+    box("lug", (2.3, 3, 4), (x, 6, Z1 + 1), 0.7, M_FRAME)
+box("bridge", (11.5, 3, 2), (0, 6, Z1 + 3), 0.8, M_FRAME)
+cylinder("lamp", 3, 3, 0.9, (0, -3, Z1 - 0.1), M_LENS, bevel=0.4)
 
 bpy.ops.export_scene.gltf(filepath=out, export_format="GLB", export_apply=True, export_yup=True,
                           export_cameras=False, export_lights=False)
@@ -266,10 +338,10 @@ if preview:
     scene.world = world
     cam = bpy.data.objects.new("cam", bpy.data.cameras.new("cam"))
     cam.data.lens = 85
-    cam.location = (-150, -330, 90)
+    cam.location = (-155, -360, 85)
     col.objects.link(cam)
     aim = bpy.data.objects.new("aim", None)
-    aim.location = (0, 0, 28)
+    aim.location = (0, 0, 13)
     col.objects.link(aim)
     cam.constraints.new("TRACK_TO").target = aim
     scene.camera = cam
