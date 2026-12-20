@@ -596,7 +596,8 @@ function frame(now) {
   const dt = Math.min(0.2, (now - last) / 1000);
   last = now;
   const to = mode === "play" ? 1 : 0;
-  playAt = to > playAt ? Math.min(1, playAt + dt / 0.85) : Math.max(0, playAt - dt / 0.85);
+  if (playAt !== to) /* only on the way: at the display nothing moves */
+    playAt = to > playAt ? Math.min(1, playAt + dt / 0.85) : Math.max(0, playAt - dt / 0.85);
   if (idle <= 2.5 && idle + dt > 2.5)
     swayFrom = now / 1000; /* it begins to sway again from where it was left */
   idle += dt;
