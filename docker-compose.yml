@@ -1,0 +1,21 @@
+# FART Racer web demo
+#
+#   docker compose up -d --build      then http://localhost:8080
+#
+# Put a reverse proxy with TLS in front of it for the public: the sound needs
+# https (or localhost), the game itself does not.
+services:
+  fart-racer:
+    build: .
+    image: fart-racer-demo
+    container_name: fart-racer-demo
+    restart: unless-stopped
+    ports:
+      - "${FART_RACER_PORT:-8080}:8080"
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

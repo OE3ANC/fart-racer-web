@@ -1,0 +1,9 @@
+.git
+.gitignore
+README.md
+docker-compose.yml
+Dockerfile
+scripts
+# built in the image
+web/racer.js
+web/racer.wasm

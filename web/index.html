@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<title>FART Racer: the LinHT kart game, in your browser</title>
+<meta name="description" content="FART Racer is the kart game hidden in the LinHT, the open-source Linux handheld SDR transceiver. This is the real game code, running in your browser.">
+<meta name="theme-color" content="#0d0b09">
+<meta property="og:type" content="website">
+<meta property="og:title" content="FART Racer: the LinHT kart game, in your browser">
+<meta property="og:description" content="The kart game hidden in the LinHT, the open-source Linux handheld SDR transceiver. Real game code, compiled to WebAssembly.">
+<meta property="og:image" content="assets/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-mode="hero">
+<!--
+  73 de LinHT.
+
+  Psst, OM. Two drivers and six tracks are locked in this demo, and reading
+  the source of a page is exactly the right instinct for a radio amateur.
+
+  The oldest cheat there is still works, on your keyboard or on the keypad
+  of the radio
+-->
+
+<canvas id="scene" aria-label="A LinHT handheld radio in 3D. FART Racer runs on its display."></canvas>
+
+<section id="hero" class="hero" aria-label="FART Racer">
+  <div id="hero-text" class="hero-text">
+    <p class="eyebrow">LinHT <span>web demo</span></p>
+    <h1>FART Racer</h1>
+    <p class="lead">The kart game hidden in the LinHT, the open-source Linux handheld radio. This is the real game, running on its display.</p>
+  </div>
+  <div id="hero-cta" class="hero-cta">
+    <button id="btn-play" type="button" class="play" disabled>Loading…</button>
+    <button id="btn-about" type="button" class="ghost">What is a LinHT?</button>
+    <p class="turn">Drag to turn the radio. Its keys work.</p>
+  </div>
+</section>
+
+<nav class="bar" aria-label="View and sound">
+  <button id="btn-back" type="button" class="in-play">Back</button>
+  <span class="grow"></span>
+  <button id="btn-info" type="button" class="in-play" aria-expanded="false" aria-controls="info">Keys</button>
+  <button id="btn-sound" type="button" aria-pressed="true">Sound on</button>
+  <button id="btn-full" type="button" class="wide-only">Full screen</button>
+</nav>
+
+<div id="hint" class="hint gone" role="status"></div>
+<div id="tip" class="tip" hidden></div>
+
+<aside id="info" class="info" aria-label="About this demo">
+  <button id="btn-close" type="button" class="close" aria-label="Close">Close</button>
+
+  <h2 class="first">Keys</h2>
+  <table class="keys">
+    <tr><th><kbd>Enter</kbd></th><td>start, select <span class="on">green key</span></td></tr>
+    <tr><th><kbd>Esc</kbd></th><td>pause, back <span class="on">red key</span></td></tr>
+    <tr><th><kbd>←</kbd> <kbd>→</kbd></th><td>steer <span class="on">4 and 6</span></td></tr>
+    <tr><th><kbd>↓</kbd></th><td>brake <span class="on">8</span></td></tr>
+    <tr><th><kbd>↑</kbd></th><td>QRM shell, 2 coins <span class="on">2</span></td></tr>
+    <tr><th><kbd>5</kbd></th><td>Baofeng flashlight, 1 coin</td></tr>
+    <tr><th><kbd>0</kbd></th><td>drop oil, 2 coins</td></tr>
+    <tr><th><kbd>Space</kbd></th><td>turbo, 4 coins <span class="on">PTT</span></td></tr>
+    <tr><th><kbd>M</kbd></th><td>title music on or off <span class="on">#</span></td></tr>
+    <tr><th><kbd>Z</kbd></th><td>to the display and back</td></tr>
+  </table>
+  <p class="small">The kart accelerates by itself. <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> work too, and every key of the radio can be clicked or tapped.</p>
+
+  <p class="demo-note" id="demo-note">Demo: one driver and one track. The full game has three drivers and seven tracks, and ships on the radio.</p>
+
+  <h2>LinHT</h2>
+  <p>A handheld software-defined radio that runs Linux, built by members of the M17 community. A true IQ front end, no FPGA, GNU Radio on board, and the board fits the housing of a Retevis C62. Hardware and software are open.</p>
+  <p class="links"><a href="https://linux-radio.eu/" target="_blank" rel="noopener">linux-radio.eu</a> <a href="https://github.com/M17-Project/LinHT-hw" target="_blank" rel="noopener">Hardware</a> <a href="https://github.com/M17-Project/LinHT-utils" target="_blank" rel="noopener">Software</a></p>
+
+  <h2>FART</h2>
+  <p>Fast Amateur Radio Transport carries IP over the 70&nbsp;cm amateur band. Each station is an ordinary Linux network interface, so <code>ping</code> and <code>ssh</code> work over the radio unchanged. Two LinHTs with Yagi antennas and 2&nbsp;W have held a link over 162&nbsp;km.</p>
+  <p class="links"><a href="https://github.com/M17-Project/FART" target="_blank" rel="noopener">FART on GitHub</a> <a href="https://m17project.org/" target="_blank" rel="noopener">M17 Project</a></p>
+
+  <h2>This page</h2>
+  <p>The game is the code of the radio, compiled to WebAssembly: the same 160&nbsp;×&nbsp;128 pixels, the same software renderer, the same chip tune. The radio around it is a 3D model made in Blender.</p>
+
+  <footer>
+    <p>Game: FART Racer from <a href="https://github.com/M17-Project/LinHT-utils/tree/main/linht-menu" target="_blank" rel="noopener">linht-menu</a>, GPL-3.0-or-later. Title picture by OE3ANC.</p>
+    <p>3D with <a href="https://threejs.org/" target="_blank" rel="noopener">three.js</a>, MIT licence.</p>
+  </footer>
+</aside>
+
+<div id="pad" class="pad" hidden aria-label="Touch controls">
+  <div class="cluster left">
+    <button type="button" data-key="esc" class="s">ESC</button>
+    <button type="button" data-key="left" class="big" aria-label="Steer left">◀</button>
+    <button type="button" data-key="right" class="big" aria-label="Steer right">▶</button>
+  </div>
+  <div class="cluster right">
+    <button type="button" data-key="2" class="s">Shell</button>
+    <button type="button" data-key="5" class="s">Light</button>
+    <button type="button" data-key="0" class="s">Oil</button>
+    <button type="button" data-key="ent" class="s go">ENT</button>
+    <button type="button" data-key="down" class="big">Brake</button>
+    <button type="button" data-key="ptt" class="big hot">Turbo</button>
+  </div>
+</div>
+
+<noscript><p class="fatal">FART Racer needs JavaScript and WebGL.</p></noscript>
+<script src="racer.js"></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
